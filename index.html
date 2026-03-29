@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math & Mad Libs!</title>
+    
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#4ecdc4">
+    
+    <script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <script src="https://unpkg.com/compromise"></script>
+    
+    <style>
+        body {
+            font-family: 'Comic Sans MS', 'Arial Rounded MT Bold', sans-serif;
+            background-color: #f0f8ff; color: #333; display: flex;
+            justify-content: center; align-items: center; min-height: 100vh;
+            margin: 0; padding: 20px; box-sizing: border-box;
+        }
+        .container {
+            background-color: white; padding: 40px; border-radius: 20px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1); max-width: 600px;
+            width: 100%; text-align: center; position: relative;
+        }
+        h1 { color: #ff6b6b; font-size: 2.5rem; margin-top: 0; }
+        h2 { color: #4ecdc4; }
+        .streak-badge { 
+            position: absolute; top: -15px; right: -15px; background-color: #ffd700; 
+            color: #d35400; font-weight: bold; padding: 15px; border-radius: 50%;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.2); transform: rotate(15deg); font-size: 1.2rem;
+        }
+        .operation-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-top: 20px; }
+        .op-btn {
+            background-color: #ffe66d; border: none; padding: 20px;
+            font-size: 1.5rem; border-radius: 15px; cursor: pointer;
+            font-weight: bold; color: #333; box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            transition: transform 0.2s;
+        }
+        .op-btn:hover { transform: translateY(-3px); background-color: #ffd700; }
+        button.primary { 
+            background-color: #4ecdc4; color: white; border: none; padding: 15px 30px;
+            font-size: 1.2rem; border-radius: 50px; cursor: pointer; margin: 10px;
+            font-weight: bold; box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        input[type="number"], input[type="text"] {
+            font-size: 1.5rem; padding: 10px; border: 3px solid #ffe66d;
+            border-radius: 10px; width: 80%; max-width: 250px; text-align: center; margin: 10px 0;
+        }
+        .input-group { margin-bottom: 20px; text-align: left; }
+        .input-group label { display: block; font-weight: bold; color: #555; margin-bottom: 5px; font-size: 1.2rem;}
+        .grammar-tag { color: #4ecdc4; font-size: 1rem; font-style: italic; font-weight: normal; margin-left: 8px; }
+        .input-group input[type="text"] { width: 100%; max-width: 100%; text-align: left; box-sizing: border-box;}
+        .math-problem { font-size: 3.5rem; font-weight: bold; color: #2c3e50; margin: 20px 0; }
+        .story-text { font-size: 1.3rem; line-height: 1.6; text-align: left; background-color: #f8f9fa; padding: 20px; border-radius: 10px; border-left: 5px solid #4ecdc4; margin-bottom: 20px;}
+        .highlight { font-weight: bold; color: #ff6b6b; }
+        .feedback { font-size: 1.5rem; font-weight: bold; height: 30px; margin-bottom: 20px; }
+        .correct { color: #2ecc71; }
+        .incorrect { color: #e74c3c; }
+        
+        .timer-container { width: 100%; background-color: #eee; border-radius: 10px; height: 15px; margin-top: 20px; overflow: hidden;}
+        .timer-bar { height: 100%; background-color: #4ecdc4; transition: width 1s linear;}
+        .timer-bar.warning { background-color: #ffe66d; }
+        .timer-bar.danger { background-color: #ff6b6b; }
+        .error-msg { color: #e74c3c; font-size: 1rem; font-weight: bold; margin-top: 5px; display: block;}
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        const TOTAL_QUESTIONS = 10;
+        const blocklist = ['poop', 'fart', 'butt', 'stupid', 'dumb', 'crap', 'idiot', 'hell'];
+
+        const storyDatabase = [
+            { operations: ['*'], title: "🧟‍♂️ The Zombie Invasion", prompts: [ { key: "hero", label: "Name of a Hero", partOfSpeech: "Proper Noun", grammarType: "Person" }, { key: "animalPlural", label: "Type of Animal (Plural)", partOfSpeech: "Noun", grammarType: "Noun" } ], setupText: (w, m) => `${w.hero} built <span class="highlight">${m.n1}</span> giant traps. To save the town, they lured <span class="highlight">${m.n2}</span> zombie ${w.animalPlural} into each and every trap.`, questionText: (w) => `How many zombie ${w.animalPlural} did ${w.hero} trap in total?` },
+            { operations: ['+'], title: "🧪 The Magic Potion", prompts: [ { key: "witch", label: "Silly Name", partOfSpeech: "Proper Noun", grammarType: "Person" }, { key: "bug", label: "Type of Bug (Plural)", partOfSpeech: "Noun", grammarType: "Noun" }, { key: "adj", label: "Gross Describing Word", partOfSpeech: "Adjective", grammarType: "Adjective" } ], setupText: (w, m) => `Witch ${w.witch} is brewing a potion! They threw <span class="highlight">${m.n1}</span> squishy ${w.bug} and <span class="highlight">${m.n2}</span> ${w.adj} leaves into the cauldron.`, questionText: (w) => `How many total ingredients are in Witch ${w.witch}'s cauldron?` },
+            { operations: ['-'], title: "🚀 The Space Mission", prompts: [ { key: "astro", label: "Astronaut Name", partOfSpeech: "Proper Noun", grammarType: "Person" }, { key: "snackPlural", label: "Type of Snack (Plural)", partOfSpeech: "Noun", grammarType: "Noun" } ], setupText: (w, m) => `Astronaut ${w.astro} packed <span class="highlight">${m.n1}</span> ${w.snackPlural} for the trip to Mars. But a sneaky alien boarded the ship and ate <span class="highlight">${m.n2}</span> of them!`, questionText: (w) => `How many ${w.snackPlural} does Astronaut ${w.astro} have left?` },
+            { operations: ['/'], title: "🍕 The Pizza Party", prompts: [ { key: "kid", label: "Name of a Kid", partOfSpeech: "Proper Noun", grammarType: "Person" }, { key: "topping", label: "Gross Pizza Topping", partOfSpeech: "Noun", grammarType: "Noun" }, { key: "adverb", label: "How they ate it (e.g., quickly)", partOfSpeech: "Adverb", grammarType: "Adverb" } ], setupText: (w, m) => `${w.kid} ordered a massive pizza with <span class="highlight">${m.n1}</span> pieces of ${w.topping} on it! If there are <span class="highlight">${m.n2}</span> friends sharing it <span class="highlight" style="color:#4ecdc4">${w.adverb}</span>...`, questionText: (w) => `How many pieces of ${w.topping} does each friend get?` }
+        ];
+
+        function App() {
+            const [screen, setScreen] = useState('setup'); 
+            const [operation, setOperation] = useState('+');
+            const [score, setScore] = useState(0);
+            const [currentQ, setCurrentQ] = useState(1);
+            
+            // --- LOCAL STORAGE LOGIC ---
+            // Load streak from hard drive on boot, default to 0
+            const [streak, setStreak] = useState(() => {
+                const saved = localStorage.getItem('mathMadLibsStreak');
+                return saved ? parseInt(saved, 10) : 0;
+            });
+
+            const [problem, setProblem] = useState({});
+            const [userAnswer, setUserAnswer] = useState('');
+            const [feedback, setFeedback] = useState({ text: '', type: '' });
+            
+            const [timeLeft, setTimeLeft] = useState(30);
+            const [timerActive, setTimerActive] = useState(false);
+            
+            const [storyObj, setStoryObj] = useState(null);
+            const [userWords, setUserWords] = useState({});
+            const [wordErrors, setWordErrors] = useState({});
+            const [madlibMath, setMadlibMath] = useState({});
+            const [madlibAnswer, setMadlibAnswer] = useState('');
+            
+            const rnd = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+            useEffect(() => {
+                let interval = null;
+                if (timerActive && timeLeft > 0) {
+                    interval = setInterval(() => setTimeLeft(prev => prev - 1), 1000);
+                } else if (timerActive && timeLeft === 0) {
+                    handleTimeout();
+                }
+                return () => clearInterval(interval);
+            }, [timerActive, timeLeft]);
+
+            const generateProblem = (op) => {
+                let n1, n2, ans, text;
+                switch (op) {
+                    case '+': n1 = rnd(1, 20); n2 = rnd(1, 20); ans = n1 + n2; text = `${n1} + ${n2}`; break;
+                    case '-': n1 = rnd(1, 20); n2 = rnd(1, 20); if (n2 > n1) { let t = n1; n1 = n2; n2 = t; } ans = n1 - n2; text = `${n1} - ${n2}`; break;
+                    case '*': n1 = rnd(1, 12); n2 = rnd(1, 12); ans = n1 * n2; text = `${n1} × ${n2}`; break;
+                    case '/': n2 = rnd(1, 12); ans = rnd(1, 12); n1 = n2 * ans; text = `${n1} ÷ ${n2}`; break;
+                }
+                setProblem({ n1, n2, answer: ans, text });
+                setUserAnswer(''); setFeedback({ text: '', type: '' });
+                setTimeLeft(30); setTimerActive(true);
+            };
+
+            const generateMadlibMath = (op) => {
+                let m1, m2, ans;
+                switch (op) {
+                    case '+': m1 = rnd(10, 50); m2 = rnd(10, 50); ans = m1 + m2; break;
+                    case '-': m1 = rnd(30, 80); m2 = rnd(5, m1 - 5); ans = m1 - m2; break;
+                    case '*': m1 = rnd(3, 12); m2 = rnd(3, 12); ans = m1 * m2; break;
+                    case '/': ans = rnd(2, 10); m2 = rnd(2, 10); m1 = m2 * ans; break;
+                }
+                setMadlibMath({ n1: m1, n2: m2, answer: ans });
+            };
+
+            const startQuiz = (selectedOp) => {
+                setOperation(selectedOp); setScore(0); setCurrentQ(1); 
+                generateProblem(selectedOp); setScreen('quiz');
+            };
+
+            const handleTimeout = () => {
+                setTimerActive(false);
+                setFeedback({ text: `Time's up! The answer was ${problem.answer}.`, type: 'incorrect' });
+                moveToNextQuestion();
+            };
+
+            const checkMathAnswer = (e) => {
+                e.preventDefault();
+                setTimerActive(false); 
+                if (parseInt(userAnswer) === problem.answer) {
+                    setFeedback({ text: '🎉 Correct!', type: 'correct' });
+                    setScore(prev => prev + 1);
+                } else {
+                    setFeedback({ text: `Oops! The answer is ${problem.answer}.`, type: 'incorrect' });
+                }
+                moveToNextQuestion();
+            };
+
+            const moveToNextQuestion = () => {
+                setTimeout(() => {
+                    if (currentQ < TOTAL_QUESTIONS) {
+                        setCurrentQ(prev => prev + 1); generateProblem(operation);
+                    } else {
+                        const validStories = storyDatabase.filter(s => s.operations.includes(operation));
+                        setStoryObj(validStories[Math.floor(Math.random() * validStories.length)]);
+                        generateMadlibMath(operation);
+                        setScreen('gate');
+                    }
+                }, 1500);
+            };
+
+            const validateWord = (word, grammarType) => {
+                if (!word) return "Please enter a word!";
+                if (blocklist.some(bw => word.toLowerCase().includes(bw))) return "Let's pick a nicer word! 😊";
+                const doc = nlp(word);
+                if (grammarType === "Noun" && !doc.has('#Noun')) return `"${word}" looks like an action. Try a person, place, or thing!`;
+                if (grammarType === "Adjective" && !doc.has('#Adjective')) return `"${word}" doesn't look like an adjective. Try a describing word!`;
+                if (grammarType === "Adverb" && !doc.has('#Adverb')) return `"${word}" doesn't look like an adverb. Adverbs usually end in -ly!`;
+                return null; 
+            };
+
+            const submitMadlib = (e) => {
+                e.preventDefault();
+                let hasErrors = false; let newErrors = {};
+                storyObj.prompts.forEach(p => {
+                    const errorMsg = validateWord(userWords[p.key], p.grammarType);
+                    if (errorMsg) { newErrors[p.key] = errorMsg; hasErrors = true; }
+                });
+                setWordErrors(newErrors);
+                if (!hasErrors) { setMadlibAnswer(''); setScreen('madlib-solve'); }
+            };
+
+            const checkFinalProblem = (e) => {
+                e.preventDefault();
+                const isCorrect = parseInt(madlibAnswer) === madlibMath.answer;
+                
+                // Update Streak Logic
+                if (isCorrect && score >= (TOTAL_QUESTIONS - 1)) {
+                    const newStreak = streak + 1;
+                    setStreak(newStreak);
+                    localStorage.setItem('mathMadLibsStreak', newStreak); // Save to hard drive
+                }
+                
+                setScreen('madlib-result');
+            };
+
+            if (screen === 'setup') {
+                return (
+                    <div className="container">
+                        {streak > 0 && <div className="streak-badge">🔥 {streak} Win Streak!</div>}
+                        <h1>✏️ Math & Mad Libs!</h1>
+                        <h2>What do you want to practice today?</h2>
+                        <div className="operation-grid">
+                            <button className="op-btn" onClick={() => startQuiz('+')}>➕ Addition</button>
+                            <button className="op-btn" onClick={() => startQuiz('-')}>➖ Subtraction</button>
+                            <button className="op-btn" onClick={() => startQuiz('*')}>✖️ Multiplication</button>
+                            <button className="op-btn" onClick={() => startQuiz('/')}>➗ Division</button>
+                        </div>
+                    </div>
+                );
+            }
+
+            if (screen === 'quiz') {
+                let timerColor = "timer-bar";
+                if (timeLeft <= 10) timerColor += " warning";
+                if (timeLeft <= 5) timerColor += " danger";
+                return (
+                    <div className="container">
+                        <h2>Question {currentQ} of {TOTAL_QUESTIONS}</h2>
+                        <div className="math-problem">{problem.text} = ?</div>
+                        <div className="timer-container"><div className={timerColor} style={{width: `${(timeLeft/30)*100}%`}}></div></div>
+                        <br/><div className={`feedback ${feedback.type}`}>{feedback.text}</div>
+                        <form onSubmit={checkMathAnswer}>
+                            <input type="number" value={userAnswer} onChange={e => setUserAnswer(e.target.value)} autoFocus required disabled={feedback.text !== ''} />
+                            <br/><button className="primary" type="submit" disabled={feedback.text !== ''}>Check Answer</button>
+                        </form>
+                    </div>
+                );
+            }
+
+            if (screen === 'gate') {
+                return (
+                    <div className="container">
+                        <h1>Practice Complete!</h1>
+                        <h2>You scored {score} out of {TOTAL_QUESTIONS}!</h2>
+                        {score >= (TOTAL_QUESTIONS - 1) ? ( 
+                            <div><h2>🌟 GREAT JOB! 🌟</h2><button className="primary" onClick={() => setScreen('madlib-input')}>Build My Problem! 📖</button></div>
+                        ) : (
+                            <div><p>You need to get almost all of them right to unlock the word problem!</p><button className="primary" onClick={() => setScreen('setup')}>Try Again! 🔄</button></div>
+                        )}
+                    </div>
+                );
+            }
+
+            if (screen === 'madlib-input') {
+                return (
+                    <div className="container">
+                        <h1>Fill in the Blanks!</h1>
+                        <form onSubmit={submitMadlib}>
+                            {storyObj.prompts.map(prompt => (
+                                <div className="input-group" key={prompt.key}>
+                                    <label>{prompt.label}: <span className="grammar-tag">[{prompt.partOfSpeech}]</span></label>
+                                    <input type="text" spellCheck="true" onChange={e => setUserWords({ ...userWords, [prompt.key]: e.target.value })} />
+                                    {wordErrors[prompt.key] && <span className="error-msg">{wordErrors[prompt.key]}</span>}
+                                </div>
+                            ))}
+                            <button className="primary" type="submit">Generate Problem!</button>
+                        </form>
+                    </div>
+                );
+            }
+
+            if (screen === 'madlib-solve') {
+                return (
+                    <div className="container">
+                        <h1>Solve Your Custom Problem!</h1>
+                        <div className="story-text">
+                            <span dangerouslySetInnerHTML={{ __html: storyObj.setupText(userWords, madlibMath) }}></span><br/><br/>
+                            <strong>{storyObj.questionText(userWords)}</strong>
+                        </div>
+                        <form onSubmit={checkFinalProblem}>
+                            <input type="number" value={madlibAnswer} onChange={e => setMadlibAnswer(e.target.value)} autoFocus required />
+                            <br/><button className="primary" type="submit">Check My Answer!</button>
+                        </form>
+                    </div>
+                );
+            }
+
+            if (screen === 'madlib-result') {
+                const isCorrect = parseInt(madlibAnswer) === madlibMath.answer;
+                return (
+                    <div className="container">
+                        {isCorrect ? (
+                            <div><h1>🎉 YOU GOT IT! 🎉</h1><h2>The answer is {madlibMath.answer}!</h2></div>
+                        ) : (
+                            <div><h1>Not quite!</h1><h2>The correct answer was {madlibMath.answer}.</h2></div>
+                        )}
+                        <button className="primary" onClick={() => setScreen('setup')}>Play Again! 🎮</button>
+                    </div>
+                );
+            }
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
