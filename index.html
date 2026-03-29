@@ -183,15 +183,39 @@
             };
 
             const validateWord = (word, grammarType) => {
-                if (!word) return "Please enter a word!";
-                if (blocklist.some(bw => word.toLowerCase().includes(bw))) return "Let's pick a nicer word! 😊";
-                const doc = nlp(word);
-                if (grammarType === "Noun" && !doc.has('#Noun')) return `"${word}" looks like an action. Try a person, place, or thing!`;
-                if (grammarType === "Adjective" && !doc.has('#Adjective')) return `"${word}" doesn't look like an adjective. Try a describing word!`;
-                if (grammarType === "Adverb" && !doc.has('#Adverb')) return `"${word}" doesn't look like an adverb. Adverbs usually end in -ly!`;
-                return null; 
-            };
+                // 1. Check if empty and trim invisible spaces from phones/tablets
+                if (!word || word.trim() === "") return "Please enter a word!";
+                const cleanWord = word.trim().toLowerCase();
 
+                // 2. Profanity Check
+                if (blocklist.some(bw => cleanWord.includes(bw))) return "Let's pick a nicer word! 😊";
+
+                // 3. NLP Engine Check
+                const doc = nlp(cleanWord);
+                
+                if (grammarType === "Noun") {
+                    // We check for #Noun, #Plural, OR if it simply ends in 's' (to catch tricky words like "snakes")
+                    if (!doc.has('#Noun') && !doc.has('#Plural') && !cleanWord.endsWith('s')) {
+                        return `"${word.trim()}" looks like an action. Try a person, place, or thing!`;
+                    }
+                }
+                
+                if (grammarType === "Adjective" && !doc.has('#Adjective')) {
+                    // NLP fallback: some simple color words confuse it when isolated
+                    if (!['red', 'blue', 'green', 'yellow', 'black', 'white'].includes(cleanWord)) {
+                        return `"${word.trim()}" doesn't look like an adjective. Try a describing word!`;
+                    }
+                }
+                
+                if (grammarType === "Adverb" && !doc.has('#Adverb')) {
+                    // Fallback: If it ends in 'ly', we trust the kid.
+                    if (!cleanWord.endsWith('ly')) {
+                        return `"${word.trim()}" doesn't look like an adverb. Adverbs usually end in -ly!`;
+                    }
+                }
+                
+                return null; // Passed all checks!
+            };
             const submitMadlib = (e) => {
                 e.preventDefault();
                 let hasErrors = false; let newErrors = {};
